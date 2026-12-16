@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reemplaza el filtro de la librería: acepta más tipos de microscopios USB -->
+<usb>
+    <!-- Clase Video (UVC) -->
+    <usb-device class="14" />
+    <!-- Dispositivos compuestos (IAD), la mayoría de las cámaras UVC -->
+    <usb-device class="239" subclass="2" />
+    <!-- Algunos microscopios se anuncian como "específico del fabricante" -->
+    <usb-device class="255" />
+</usb>
