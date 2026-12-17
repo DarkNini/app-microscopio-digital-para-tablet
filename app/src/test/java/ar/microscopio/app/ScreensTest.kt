@@ -134,6 +134,44 @@ class ScreensTest {
         ctl.pause().stop().destroy()
     }
 
+    /** La vista de video debe medir exactamente la resolución de la cámara y entrar en pantalla con escala. */
+    @Test fun textureMatchesCameraResolution() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        a.onStatus("Conectado", true)
+        for ((w, h) in listOf(1920 to 1440, 640 to 480, 1280 to 720)) {
+            a.onPreviewStarted(w, h)
+            shot(a, "tex_${w}x$h")
+            val ov = overlayOf(a)
+            fun find(v: View): android.view.TextureView? {
+                if (v is android.view.TextureView) return v
+                if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            val tv = find(a.window.decorView)!!
+            org.junit.Assert.assertEquals(w, tv.width)
+            org.junit.Assert.assertEquals(h, tv.height)
+            for (step in 0..2) {
+                if (step == 1) ov.setZoomLevel(3f)
+                if (step == 2) ov.rotate90()
+                shadowOf(Looper.getMainLooper()).idle()
+                // Las esquinas de la vista transformada deben coincidir con las de la imagen según el overlay
+                val m = tv.matrix
+                val pts = floatArrayOf(0f, 0f, w.toFloat(), h.toFloat())
+                m.mapPoints(pts)
+                val ox = tv.left.toFloat(); val oy = tv.top.toFloat()
+                val im = android.graphics.Matrix()
+                val f = OverlayView::class.java.getDeclaredField("m").apply { isAccessible = true }.get(ov) as android.graphics.Matrix
+                im.set(f)
+                val exp = floatArrayOf(0f, 0f, w.toFloat(), h.toFloat())
+                im.mapPoints(exp)
+                for (i in 0..3) org.junit.Assert.assertEquals("$w×$h paso $step coord $i", exp[i], pts[i] + (if (i % 2 == 0) ox else oy), 1.5f)
+            }
+            ov.resetView(); if (ov.rotationDeg != 0) repeat((360 - ov.rotationDeg) / 90) { ov.rotate90() }
+        }
+    }
+
     @Test fun toolsScreens() {
         val a = Robolectric.buildActivity(ToolsActivity::class.java).setup().get()
         shot(a, "7_herramientas_colores")

@@ -47,6 +47,7 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
     private lateinit var statusText: TextView
     private lateinit var calibChip: TextView
     private lateinit var recLabel: TextView
+    private lateinit var fpsChip: TextView
     private lateinit var sidePanel: ScrollView
     private lateinit var freezeBtn: TextView
     private lateinit var recBtn: TextView
@@ -70,6 +71,7 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
         buildUi()
         loadCalibrations()
         hideSystemBars()
+        tickFps()
     }
 
     // =====================================================================
@@ -86,13 +88,20 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
         stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); clipChildren = true }
         texture = TextureView(this)
         texture.surfaceTextureListener = surfaceListener
-        stage.addView(texture, FrameLayout.LayoutParams(dp(320), dp(180), Gravity.CENTER))
+        stage.addView(texture, FrameLayout.LayoutParams(1280, 720, Gravity.CENTER))
         overlay = OverlayView(this).also { it.listener = this }
         stage.addView(overlay, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
 
         // Indicador de calibración (arriba a la izquierda)
         calibChip = Ui.chip(this, "Sin calibrar") { showPanel("vista") }
         stage.addView(calibChip, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
+
+        fpsChip = TextView(this).apply {
+            setTextColor(Ui.TEXT_DIM); textSize = 12f; visibility = View.GONE
+            background = Ui.rounded(0xAA000000.toInt(), dp(8).toFloat())
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        stage.addView(fpsChip, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(10), dp(10)) })
 
         recLabel = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 16f; visibility = View.GONE
@@ -290,22 +299,69 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
     // Cámara
     // =====================================================================
 
+    /*
+     * La TextureView mide siempre exactamente la resolución de la cámara (en píxeles) y se
+     * achica/agranda en pantalla sólo con escala. Así su búfer coincide con el cuadro, el
+     * zoom digital no pierde detalle y el tamaño no cambia al hacer zoom, mover o rotar.
+     * Cuando sí cambia (otra resolución), se reconecta la superficie: si no, la librería
+     * dibuja con el tamaño viejo y aparecen rectángulos de cuadros anteriores.
+     */
     private val surfaceListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-            camera.previewSize?.let { st.setDefaultBufferSize(it.width, it.height) }
             surface = Surface(st)
-            camera.setSurface(surface)
+            attachedKey = null
+            syncSurface()
         }
         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
-            // Mantener el búfer a la resolución de la cámara (así el zoom digital no pierde detalle)
-            camera.previewSize?.let { st.setDefaultBufferSize(it.width, it.height) }
+            attachedKey = null
+            syncSurface()
         }
         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
             camera.setSurface(null)
+            attachedKey = null
             surface?.release(); surface = null
             return true
         }
-        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+        override fun onSurfaceTextureUpdated(st: SurfaceTexture) { frames++ }
+    }
+
+    private var attachedKey: String? = null
+    private var frames = 0
+    private var lastFpsAt = 0L
+
+    /** Conecta la superficie a la cámara sólo si la vista ya tiene el tamaño del cuadro. */
+    private fun syncSurface() {
+        val ps = camera.previewSize ?: return
+        val s = surface ?: return
+        if (!camera.isOpen) return
+        if (texture.width != ps.width || texture.height != ps.height) return
+        val key = "${ps.width}x${ps.height}@${System.identityHashCode(s)}"
+        if (key == attachedKey) return
+        attachedKey = key
+        camera.setSurface(s)
+    }
+
+    private fun setTextureSize(w: Int, h: Int) {
+        val lp = texture.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != w || lp.height != h) {
+            lp.width = w; lp.height = h; lp.gravity = Gravity.CENTER
+            texture.layoutParams = lp
+        }
+        texture.post { syncSurface() }
+    }
+
+    /** Muestra resolución y cuadros por segundo reales (sirve para diagnosticar el USB). */
+    private fun tickFps() {
+        val now = SystemClock.elapsedRealtime()
+        if (lastFpsAt != 0L && connected) {
+            val fps = frames * 1000.0 / (now - lastFpsAt)
+            val ps = camera.previewSize
+            fpsChip.text = if (ps != null) "${ps.width}×${ps.height} · ${Geo.fmt(fps, 0)} fps" else ""
+            fpsChip.visibility = if (overlay.frozen == null && ps != null) View.VISIBLE else View.GONE
+        } else fpsChip.visibility = View.GONE
+        frames = 0
+        lastFpsAt = now
+        main.postDelayed({ tickFps() }, 1000)
     }
 
     override fun onStatus(text: String, connected: Boolean) {
@@ -317,14 +373,8 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
     override fun onPreviewStarted(width: Int, height: Int) {
         overlay.setImageSize(width, height)
         applyActiveCalibration()
-        // Recrear la superficie con el tamaño real del cuadro
-        texture.surfaceTexture?.let { st ->
-            camera.setSurface(null)
-            surface?.release()
-            st.setDefaultBufferSize(width, height)
-            surface = Surface(st)
-            camera.setSurface(surface)
-        }
+        attachedKey = null
+        setTextureSize(width, height)
         // Red eléctrica 50 Hz por defecto, evita el parpadeo con luz artificial
         try { camera.control()?.let { if (it.isPowerlineFrequencyEnable) it.setPowerlineFrequency(prefs.powerline) } } catch (_: Exception) {}
         // Resolución preferida
@@ -339,19 +389,20 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
 
     override fun onCameraClosed() {
         triedPreferredSize = false
+        attachedKey = null
         if (camera.isRecording) stopRecording()
     }
 
     override fun onTransform(baseW: Int, baseH: Int, scaleX: Float, scaleY: Float, rotation: Float, tx: Float, ty: Float) {
+        // La vista mide imgW×imgH píxeles; se lleva al tamaño en pantalla con escala.
+        val w = overlay.imgW; val h = overlay.imgH
         val lp = texture.layoutParams as FrameLayout.LayoutParams
-        if (lp.width != baseW || lp.height != baseH) {
-            lp.width = baseW; lp.height = baseH; lp.gravity = Gravity.CENTER
-            texture.layoutParams = lp
-        }
-        texture.pivotX = baseW / 2f
-        texture.pivotY = baseH / 2f
-        texture.scaleX = scaleX
-        texture.scaleY = scaleY
+        if (lp.width != w || lp.height != h) setTextureSize(w, h)
+        val k = baseW.toFloat() / w
+        texture.pivotX = w / 2f
+        texture.pivotY = h / 2f
+        texture.scaleX = scaleX * k
+        texture.scaleY = scaleY * k
         texture.rotation = rotation
         texture.translationX = tx
         texture.translationY = ty

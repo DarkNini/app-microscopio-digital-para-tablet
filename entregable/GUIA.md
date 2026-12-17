@@ -9,7 +9,7 @@
 - Enchufalo con un adaptador **OTG**. Android pregunta si querés abrir "Microscopio Electrónica": marcá **Usar siempre** y aceptá. Si la app no lo ve:
   - Tocá **Dispositivos USB** en la pantalla de inicio: muestra lo que ve Android y te deja elegir el microscopio a mano.
   - En algunas tablets hay que activar **OTG** en Ajustes.
-  - Si la imagen se corta, puede faltar energía: probá un hub USB con alimentación o bajá la resolución en **Cámara**.
+  - Abajo a la derecha se ve la resolución y los cuadros por segundo reales (ej. "1280×720 · 30 fps"). Si los fps bajan mucho o la imagen se traba, bajá la resolución en **Cámara** o probá un hub USB con alimentación.
 
 ## Lo básico
 | Querés… | Hacé… |

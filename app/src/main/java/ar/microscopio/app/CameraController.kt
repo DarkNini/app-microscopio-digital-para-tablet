@@ -59,7 +59,8 @@ class CameraController(private val listener: Listener) {
                 h.startPreview()
                 val size = h.previewSize
                 previewSize = size
-                attachSurfaceIfReady()
+                // La superficie la conecta la pantalla cuando la vista ya tiene el tamaño
+                // exacto del cuadro (ver MainActivity.syncSurface).
                 post {
                     listener.onStatus("Conectado: ${describe(device)}  ·  ${size.width}×${size.height}", true)
                     listener.onPreviewStarted(size.width, size.height)
@@ -72,7 +73,7 @@ class CameraController(private val listener: Listener) {
 
         override fun onCameraClose(device: UsbDevice) {
             Log.i(TAG, "onCameraClose")
-            try { surface?.let { helper?.removeSurface(it) } } catch (_: Exception) {}
+            if (surfaceAdded) try { surface?.let { helper?.removeSurface(it) } } catch (_: Exception) {}
             surfaceAdded = false
             post { listener.onCameraClosed() }
         }
@@ -112,9 +113,7 @@ class CameraController(private val listener: Listener) {
     }
 
     fun stop() {
-        try {
-            helper?.removeSurface(surface)
-        } catch (_: Exception) {}
+        if (surfaceAdded) try { helper?.removeSurface(surface) } catch (_: Exception) {}
         try {
             helper?.release()
         } catch (_: Exception) {}
@@ -144,17 +143,18 @@ class CameraController(private val listener: Listener) {
         }
     }
 
+    /**
+     * Conecta [s] como destino de la imagen. Siempre quita la anterior y vuelve a agregarla,
+     * aunque sea la misma: así el renderizador de la librería toma el tamaño actual del
+     * búfer (si no, dibuja con el tamaño viejo y quedan pedazos de cuadros anteriores).
+     */
     fun setSurface(s: Surface?) {
         val h = helper
-        if (s == null) {
-            if (surface != null && h != null) try { h.removeSurface(surface) } catch (_: Exception) {}
-            surface = null
-            surfaceAdded = false
-            return
-        }
-        surface = s
+        val old = surface
+        if (old != null && surfaceAdded && h != null) try { h.removeSurface(old) } catch (_: Exception) {}
         surfaceAdded = false
-        attachSurfaceIfReady()
+        surface = s
+        if (s != null) attachSurfaceIfReady()
     }
 
     private fun attachSurfaceIfReady() {
@@ -177,16 +177,13 @@ class CameraController(private val listener: Listener) {
 
     fun changeSize(size: Size) {
         val h = helper ?: return
-        try {
-            h.removeSurface(surface)
-        } catch (_: Exception) {}
+        if (surfaceAdded) try { h.removeSurface(surface) } catch (_: Exception) {}
         surfaceAdded = false
         try {
             h.stopPreview()
             h.setPreviewSize(size)
             h.startPreview()
             previewSize = h.previewSize
-            attachSurfaceIfReady()
             val ps = previewSize ?: size
             listener.onPreviewStarted(ps.width, ps.height)
             listener.onStatus("Conectado  ·  ${ps.width}×${ps.height}", true)
