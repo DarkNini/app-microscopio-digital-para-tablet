@@ -48,6 +48,10 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
         <activity
+            android:name=".HelpActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+        <activity
             android:name=".ToolsActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"

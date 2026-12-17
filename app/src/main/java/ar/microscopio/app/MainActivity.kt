@@ -191,6 +191,7 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
             startActivityForResult(Intent(this, GalleryActivity::class.java), REQ_GALLERY)
         })
         addBarButton(col, Ui.button(this, "🧮\nHerram.", 12f) { startActivity(Intent(this, ToolsActivity::class.java)) })
+        addBarButton(col, Ui.button(this, "❓\nAyuda", 12f) { startActivity(Intent(this, HelpActivity::class.java)) })
         return barScroll(col)
     }
 
@@ -551,25 +552,52 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
 
     override fun onCalibrationLine(pixelLength: Double) {
         val box = Ui.vbox(this).apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
-        box.addView(Ui.label(this, "La línea mide ${Geo.fmt(pixelLength, 1)} px. ¿Cuánto mide en la realidad?", 14f, Ui.TEXT_DIM))
-        val value = Ui.input(this, "Medida real", numeric = true)
-        val steps = Ui.input(this, "Cantidad de pasos (si mediste varias patas)", numeric = true, initial = "1")
+        val top = Ui.hbox(this)
+        top.addView(Ui.label(this, "La línea mide ${Geo.fmt(pixelLength, 1)} px. ¿Cuánto mide en la realidad?", 14f, Ui.TEXT_DIM), Ui.lp(0, Ui.WRAP, 1f))
+        top.addView(Ui.button(this, "❓ ¿Cómo calibro?", 13f) {
+            startActivity(Intent(this, HelpActivity::class.java).putExtra(HelpActivity.EXTRA_TAB, HelpActivity.TAB_CALIBRAR))
+        }, Ui.lp(Ui.WRAP, Ui.WRAP, 0f, dp(2)))
+        box.addView(top)
+        fun fieldTitle(t: String) = Ui.label(this, t, 13f, Ui.ACCENT).apply { setPadding(0, dp(10), 0, 0) }
+        val value = Ui.input(this, "Ej: 1,27", numeric = true)
+        val steps = Ui.input(this, "1", numeric = true, initial = "1")
         var unitSel = "mm"
+        val result = Ui.label(this, "", 15f, Ui.ACCENT).apply { setPadding(0, dp(10), 0, dp(2)) }
+        fun update() {
+            val v = Ui.parseNumber(value.text.toString())
+            val n = Ui.parseNumber(steps.text.toString())?.takeIf { it > 0 } ?: 1.0
+            result.text = if (v == null || v <= 0) "Escribí la medida real para ver el resultado." else {
+                val mm = when (unitSel) { "µm" -> v / 1000; "mil" -> v * Geo.MM_PER_MIL; else -> v } * n
+                val nTxt = if (n == 1.0) "" else "${Geo.fmt(n, if (n % 1.0 == 0.0) 0 else 2)} pasos × ${Geo.fmt(v, 3).trimEnd('0').trimEnd(',')} $unitSel = "
+                "La línea mide: $nTxt${Geo.formatLength(mm, LengthUnit.MM)}  →  ${Geo.fmt(pixelLength / mm, 1)} px por mm"
+            }
+        }
         val unitChips = mutableListOf<View>()
         listOf("mm", "µm", "mil").forEach { u ->
-            unitChips += Ui.chip(this, u, u == "mm") { unitSel = u; Ui.selectOnly(unitChips, it) }
+            unitChips += Ui.chip(this, u, u == "mm") { unitSel = u; Ui.selectOnly(unitChips, it); update() }
         }
+        box.addView(fieldTitle("1. Medida real (si mediste varias patas: la distancia entre DOS patas vecinas)"))
         box.addView(value, Ui.lp(Ui.MATCH, Ui.WRAP, 0f, dp(4)))
         box.addView(Ui.flow(this, unitChips, 3))
         box.addView(Ui.label(this, "Referencias rápidas (mm):", 13f, Ui.TEXT_DIM))
-        val refs = listOf("2,54" to "DIP/header", "1,27" to "SOIC", "0,65" to "TSSOP", "0,5" to "QFP", "1,0" to "regla 1 mm", "2,0" to "0805 largo", "1,6" to "0603 largo", "3,2" to "1206 largo")
+        val refs = listOf("2,54" to "DIP/header", "1,27" to "SOIC/SATA", "0,65" to "TSSOP", "0,5" to "QFP", "1,0" to "regla 1 mm", "2,0" to "0805 largo", "1,6" to "0603 largo", "3,2" to "1206 largo")
         box.addView(Ui.flow(this, refs.map { (v, n) ->
-            Ui.chip(this, "$v\n$n") { value.setText(v); unitSel = "mm"; Ui.selectOnly(unitChips, unitChips[0]) }.apply { textSize = 11f }
+            Ui.chip(this, "$v\n$n") { value.setText(v); unitSel = "mm"; Ui.selectOnly(unitChips, unitChips[0]); update() }.apply { textSize = 11f }
         }, 4))
+        box.addView(fieldTitle("2. Cantidad de pasos: los ESPACIOS entre la primera y la última pata (de la 1 a la 7 son 6). Si mediste una sola cosa, dejá 1."))
         box.addView(steps, Ui.lp(Ui.MATCH, Ui.WRAP, 0f, dp(4)))
-        box.addView(Ui.label(this, "Consejo: medí de la 1ª a la 6ª pata y poné 5 pasos: más precisión.", 12f, Ui.TEXT_DIM))
-        val name = Ui.input(this, "Nombre (ej: Foco cerca, Aumento alto)", initial = "Calibración ${calibrations.size + 1}")
+        box.addView(result)
+        box.addView(fieldTitle("3. Nombre (para acordarte de la altura del microscopio)"))
+        val name = Ui.input(this, "Ej: Foco cerca, Aumento alto", initial = "Calibración ${calibrations.size + 1}")
         box.addView(name, Ui.lp(Ui.MATCH, Ui.WRAP, 0f, dp(4)))
+        val watcher = object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) = update()
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        }
+        value.addTextChangedListener(watcher)
+        steps.addTextChangedListener(watcher)
+        update()
 
         AlertDialog.Builder(this).setTitle("Calibrar escala").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Guardar") { _, _ ->

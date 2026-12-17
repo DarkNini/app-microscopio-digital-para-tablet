@@ -23,9 +23,16 @@
 | Filmar | **Video**. En *Vista* podés activar el audio para ir comentando |
 
 ## Medir de verdad (calibración)
-1. Tocá **Calibrar** y trazá una línea sobre algo de medida conocida: el paso de un integrado (SOIC = 1,27 mm, DIP = 2,54 mm), el largo de un 0805 (2,0 mm) o una regla.
-2. Escribí la medida real. **Truco:** medí de la 1ª a la 6ª pata y poné "5 pasos": queda más preciso.
-3. Ponele un nombre (ej. "Foco cerca"). **Cada altura o foco del microscopio necesita su propia calibración**: guardá una por cada posición que uses y elegila desde el botón de arriba a la izquierda.
+Calibrar es decirle a la app cuánto mide algo que ya conocés. En la app está todo explicado con dibujos en **❓ Ayuda › Calibrar paso a paso** (también desde el botón "¿Cómo calibro?" del cuadro de calibración).
+
+1. **Enfocá y no muevas más el microscopio.** Cada altura tiene su propia escala.
+2. Tocá **Calibrar** y trazá una línea del centro de la primera pata al centro de la última, por ejemplo los 7 contactos de datos de un conector SATA. Con zoom queda más precisa, y los extremos se pueden arrastrar.
+3. En **Medida real** poné la distancia entre **dos patas vecinas** (SATA o SOIC: 1,27 mm; DIP: 2,54 mm).
+4. En **Cantidad de pasos** poné los **espacios** entre la primera y la última pata: de la 1 a la 7 son **6**. El cuadro muestra la cuenta: *6 pasos × 1,27 mm = 7,62 mm*.
+5. Ponele un nombre que te recuerde la altura ("Foco cerca") y **Guardar**.
+6. **Comprobá:** medí de una pata a la vecina (tiene que dar cerca de 1,27 mm) o poné el **Peine** en 1,27 mm sobre las patas.
+
+Con una regla: trazá la línea de 0 a 5 mm y poné Medida real 5, pasos 1.
 
 Después ya podés usar **Distancia**, **Ángulo**, **Círculo** (diámetro de pads o agujeros), **Rectángulo** (ancho × alto y área) y **Nota** (para escribir "soldadura fría", "C12", etc.). Los extremos se pueden arrastrar para ajustarlos. **Deshacer** borra la última medición.
 

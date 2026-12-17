@@ -183,6 +183,64 @@ class ScreensTest {
         shot(a, "10_encapsulados")
     }
 
+    @Test fun helpScreens() {
+        val a = Robolectric.buildActivity(HelpActivity::class.java,
+            android.content.Intent().putExtra(HelpActivity.EXTRA_TAB, HelpActivity.TAB_CALIBRAR)).setup().get()
+        // Pantalla alta para ver toda la sección de calibrar
+        shadowOf(Looper.getMainLooper()).idle()
+        val root = a.window.decorView
+        for ((name, h) in listOf("12_ayuda_calibrar" to 800, "13_ayuda_calibrar_larga" to 3400)) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1280, h)
+            fun sv(v: View): android.widget.ScrollView? {
+                if (v is android.widget.ScrollView && v.getChildAt(0) is android.widget.LinearLayout && (v.getChildAt(0) as ViewGroup).childCount > 10) return v
+                if (v is ViewGroup) for (i in 0 until v.childCount) sv(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            val content = sv(root)!!.getChildAt(0)
+            val ch = if (h > 800) content.measuredHeight + 80 else h
+            root.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ch, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1280, ch)
+            val b = Bitmap.createBitmap(1280, ch, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(b))
+            File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        findByText(a.window.decorView, "Peine de paso")!!.performClick()
+        shot(a, "14_ayuda_peine")
+        findByText(a.window.decorView, "Empezar")!!.performClick()
+        shot(a, "15_ayuda_empezar")
+    }
+
+    @Test fun calibrationDialog() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        a.onCalibrationLine(379.6)
+        shadowOf(Looper.getMainLooper()).idle()
+        val dlg = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()!!
+        val win = dlg.window!!.decorView
+        fun edits(v: View, out: MutableList<android.widget.EditText>) {
+            if (v is android.widget.EditText) out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) edits(v.getChildAt(i), out)
+        }
+        val e = mutableListOf<android.widget.EditText>(); edits(win, e)
+        e[0].setText("1,27"); e[1].setText("6")
+        shadowOf(Looper.getMainLooper()).idle()
+        fun texts(v: View, out: MutableList<String>) {
+            if (v is TextView) out += v.text.toString()
+            if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), out)
+        }
+        val t = mutableListOf<String>(); texts(win, t)
+        val res = t.first { it.startsWith("La línea mide:") }
+        println("RESULTADO: $res")
+        org.junit.Assert.assertTrue(res, res.contains("6 pasos × 1,27 mm = 7,620 mm") && res.contains("49,8 px por mm"))
+        win.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        win.layout(0, 0, 900, win.measuredHeight)
+        val b = Bitmap.createBitmap(900, win.measuredHeight, Bitmap.Config.ARGB_8888)
+        win.draw(Canvas(b))
+        File(out, "16_cuadro_calibrar.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun galleryScreen() {
         val a = Robolectric.buildActivity(GalleryActivity::class.java).setup().get()
         shot(a, "11_galeria")
