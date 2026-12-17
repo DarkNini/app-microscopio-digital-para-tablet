@@ -350,6 +350,28 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
         texture.post { syncSurface() }
     }
 
+    private var stallTicks = 0
+
+    /**
+     * Si la imagen en vivo deja de llegar (cuadros = 0 durante varios segundos) la app se
+     * recupera sola: primero reconecta la superficie y, si sigue igual, reinicia la imagen
+     * de la cámara. No actúa con la imagen congelada a propósito, grabando ni con la app en
+     * segundo plano.
+     */
+    private fun watchdog(framesLastSecond: Int) {
+        val live = connected && overlay.frozen == null && camera.isOpen && !camera.isRecording
+        if (!live || framesLastSecond > 0) { stallTicks = 0; return }
+        stallTicks++
+        when (stallTicks) {
+            3 -> { attachedKey = null; syncSurface() }
+            6 -> {
+                toast("La imagen se cortó, reconectando…")
+                camera.previewSize?.let { camera.changeSize(it) }
+            }
+            12 -> { stallTicks = 5 } // vuelve a intentar el reinicio cada pocos segundos
+        }
+    }
+
     /** Muestra resolución y cuadros por segundo reales (sirve para diagnosticar el USB). */
     private fun tickFps() {
         val now = SystemClock.elapsedRealtime()
@@ -359,6 +381,7 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
             fpsChip.text = if (ps != null) "${CameraController.describeSize(ps)} · ${Geo.fmt(fps, 0)} fps" else ""
             fpsChip.visibility = if (overlay.frozen == null && ps != null) View.VISIBLE else View.GONE
         } else fpsChip.visibility = View.GONE
+        watchdog(frames)
         frames = 0
         lastFpsAt = now
         main.postDelayed({ tickFps() }, 1000)
