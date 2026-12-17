@@ -356,7 +356,7 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
         if (lastFpsAt != 0L && connected) {
             val fps = frames * 1000.0 / (now - lastFpsAt)
             val ps = camera.previewSize
-            fpsChip.text = if (ps != null) "${ps.width}×${ps.height} · ${Geo.fmt(fps, 0)} fps" else ""
+            fpsChip.text = if (ps != null) "${CameraController.describeSize(ps)} · ${Geo.fmt(fps, 0)} fps" else ""
             fpsChip.visibility = if (overlay.frozen == null && ps != null) View.VISIBLE else View.GONE
         } else fpsChip.visibility = View.GONE
         frames = 0
@@ -377,12 +377,16 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
         setTextureSize(width, height)
         // Red eléctrica 50 Hz por defecto, evita el parpadeo con luz artificial
         try { camera.control()?.let { if (it.isPowerlineFrequencyEnable) it.setPowerlineFrequency(prefs.powerline) } } catch (_: Exception) {}
-        // Resolución preferida
-        prefs.preferredSize?.let { pref ->
-            val cur = "${width}x$height"
-            if (pref != cur && !triedPreferredSize) camera.supportedSizes().firstOrNull { "${it.width}x${it.height}" == pref }?.let { s ->
-                triedPreferredSize = true
-                main.post { camera.changeSize(s) }
+        // Resolución: la que eligió el usuario o, si no, la recomendada (MJPEG).
+        // Se intenta una sola vez por conexión para no entrar en un ciclo si la cámara no acepta.
+        if (!triedPreferredSize) {
+            triedPreferredSize = true
+            val cur = camera.previewSize
+            val sizes = camera.supportedSizes()
+            val pref = prefs.preferredSize?.let { p -> sizes.firstOrNull { CameraController.sizeKey(it) == p } }
+            val target = pref ?: if (cur != null && cur.type != CameraController.MJPEG) camera.recommendedSize() else null
+            if (cur != null && target != null && CameraController.sizeKey(target) != CameraController.sizeKey(cur)) {
+                main.post { camera.changeSize(target) }
             }
         }
     }
@@ -615,14 +619,18 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
             val cur = camera.previewSize
             val chips = mutableListOf<View>()
             sizes.forEach { s ->
-                chips += Ui.chip(this, "${s.width}×${s.height}", cur != null && cur.width == s.width && cur.height == s.height) {
+                val warn = if (s.type == CameraController.YUYV) " ⚠" else ""
+                val label = "${s.width}×${s.height}\n${CameraController.formatName(s.type)}$warn · ${s.fps} fps"
+                chips += Ui.chip(this, label, cur != null && CameraController.sizeKey(cur) == CameraController.sizeKey(s)) {
                     Ui.selectOnly(chips, it)
-                    prefs.preferredSize = "${s.width}x${s.height}"
+                    prefs.preferredSize = CameraController.sizeKey(s)
                     camera.changeSize(s)
-                }.apply { textSize = 12f }
+                }.apply { textSize = 11f }
             }
             c.addView(Ui.flow(this, chips, 3))
-            c.addView(Ui.label(this, "Más resolución = más detalle al medir. Si la imagen se traba, bajala.", 12f, Ui.TEXT_DIM))
+            c.addView(Ui.label(this, "Usá MJPEG: es comprimido, usa poco USB y descarta los cuadros dañados. " +
+                "YUYV (⚠) va sin comprimir: si ves cortes o franjas rosas/verdes, es por eso; bajá la resolución o pasá a MJPEG.", 12f, Ui.TEXT_DIM))
+            c.addView(Ui.button(this, "Datos técnicos del microscopio", 13f) { showCameraInfo() }, Ui.lp(Ui.MATCH, Ui.WRAP, 0f, dp(3)))
         }
 
         c.addView(Ui.title(this, "Imagen"))
@@ -692,6 +700,24 @@ class MainActivity : Activity(), CameraController.Listener, OverlayView.Listener
             ).forEach { try { it() } catch (_: Exception) {} }
             showPanel("camara"); showPanel("camara")
         })
+    }
+
+    /** Muestra formatos y resoluciones que informa el microscopio (para diagnosticar). */
+    private fun showCameraInfo() {
+        val cur = camera.previewSize
+        val text = buildString {
+            camera.device?.let { append(CameraController.describe(it)).append("\n\n") }
+            append("Ahora: ").append(cur?.let { CameraController.describeSize(it) + " · " + it.fps + " fps" } ?: "—").append("\n")
+            append("Recomendada: ").append(camera.recommendedSize()?.let { CameraController.describeSize(it) } ?: "—").append("\n\n")
+            append("Ofrece:\n")
+            camera.supportedSizes().forEach { s ->
+                append("• ").append(CameraController.describeSize(s))
+                val fl = s.fpsList?.takeIf { it.isNotEmpty() }?.joinToString("/") ?: s.fps.toString()
+                append("  (").append(fl).append(" fps)\n")
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Datos técnicos").setMessage(text)
+            .setPositiveButton("OK", null).show()
     }
 
     private fun safe(f: () -> Boolean): Boolean = try { f() } catch (_: Exception) { false }

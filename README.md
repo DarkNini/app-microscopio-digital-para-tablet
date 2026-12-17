@@ -20,4 +20,7 @@ Tests (incluye capturas de pantalla con Robolectric en `app/build/shots`):
 gradle :app:testDebugUnitTest
 ```
 
-Usa [UVCAndroid](https://github.com/shiyinghan/UVCAndroid) (Apache 2.0) para el acceso USB.
+Usa una copia parcheada de [UVCAndroid](https://github.com/shiyinghan/UVCAndroid) (Apache 2.0)
+para el acceso USB, en `uvccamera/`: descarta los cuadros dañados por pérdida de paquetes USB
+en vez de mostrarlos cortados. Detalle en [uvccamera/PARCHE.md](uvccamera/PARCHE.md).
+Compilarla requiere el NDK 26.1.10909125.

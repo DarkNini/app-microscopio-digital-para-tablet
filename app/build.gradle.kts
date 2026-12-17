@@ -13,8 +13,8 @@ android {
         applicationId = "ar.microscopio.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64") }
     }
 
@@ -47,7 +47,7 @@ android {
 }
 
 dependencies {
-    implementation("com.herohan:UVCAndroid:1.0.13")
+    implementation(project(":uvccamera"))
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.core:core-ktx:1.13.1")
     testImplementation("junit:junit:4.13.2")

@@ -62,7 +62,7 @@ class CameraController(private val listener: Listener) {
                 // La superficie la conecta la pantalla cuando la vista ya tiene el tamaño
                 // exacto del cuadro (ver MainActivity.syncSurface).
                 post {
-                    listener.onStatus("Conectado: ${describe(device)}  ·  ${size.width}×${size.height}", true)
+                    listener.onStatus("Conectado: ${describe(device)}  ·  ${describeSize(size)}", true)
                     listener.onPreviewStarted(size.width, size.height)
                 }
             } catch (e: Exception) {
@@ -169,11 +169,27 @@ class CameraController(private val listener: Listener) {
         }
     }
 
+    /**
+     * Resoluciones que ofrece el microscopio, separadas por formato. Primero MJPEG
+     * (comprimido: usa poco USB y la librería descarta los cuadros dañados), después YUYV.
+     */
     fun supportedSizes(): List<Size> = try {
         (helper?.supportedSizeList ?: emptyList())
-            .distinctBy { "${it.width}x${it.height}" }
-            .sortedByDescending { it.width * it.height }
+            .distinctBy { sizeKey(it) }
+            .sortedWith(compareBy<Size> { if (it.type == MJPEG) 0 else 1 }.thenByDescending { it.width * it.height })
     } catch (_: Exception) { emptyList() }
+
+    /**
+     * La resolución recomendada: la MJPEG más grande. Si el microscopio sólo tiene YUYV
+     * (sin comprimir), una que entre en el ancho de banda del USB (hasta 640×480): en YUYV
+     * la librería muestra los cuadros incompletos, con cortes y franjas rosas/verdes.
+     */
+    fun recommendedSize(): Size? {
+        val all = supportedSizes()
+        all.firstOrNull { it.type == MJPEG }?.let { return it }
+        return all.filter { it.width * it.height <= 640 * 480 }.maxByOrNull { it.width * it.height }
+            ?: all.minByOrNull { it.width * it.height }
+    }
 
     fun changeSize(size: Size) {
         val h = helper ?: return
@@ -186,7 +202,7 @@ class CameraController(private val listener: Listener) {
             previewSize = h.previewSize
             val ps = previewSize ?: size
             listener.onPreviewStarted(ps.width, ps.height)
-            listener.onStatus("Conectado  ·  ${ps.width}×${ps.height}", true)
+            listener.onStatus("Conectado  ·  ${describeSize(ps)}", true)
         } catch (e: Exception) {
             listener.onStatus("No se pudo cambiar la resolución: ${e.message}", true)
         }
@@ -211,6 +227,19 @@ class CameraController(private val listener: Listener) {
 
     companion object {
         const val TAG = "Microscopio"
+        val MJPEG = com.serenegiant.usb.UVCCamera.UVC_VS_FRAME_MJPEG
+        val YUYV = com.serenegiant.usb.UVCCamera.UVC_VS_FRAME_UNCOMPRESSED
+
+        fun formatName(type: Int) = when (type) {
+            MJPEG -> "MJPEG"
+            YUYV -> "YUYV"
+            else -> "formato $type"
+        }
+
+        /** Clave única de una resolución: ancho, alto y formato. */
+        fun sizeKey(s: Size) = "${s.width}x${s.height}@${s.type}"
+
+        fun describeSize(s: Size) = "${s.width}×${s.height} ${formatName(s.type)}"
         fun describe(d: UsbDevice): String {
             val name = d.productName ?: "Cámara USB"
             return "$name (%04X:%04X)".format(d.vendorId, d.productId)
